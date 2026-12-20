@@ -43,6 +43,12 @@
     <category>Utility</category>
   </categories>
   <releases>
+    <release version="1.0.4" date="2026-12-20">
+      <url type="details">https://github.com/Qyzom/TheLongDrive-ModLoader-Linux/releases/tag/v1.0.4</url>
+      <description>
+        <p>TLD-Linux v1.0.4 release.</p>
+      </description>
+    </release>
     <release version="1.0.3" date="2026-12-04">
       <url type="details">https://github.com/Qyzom/TheLongDrive-ModLoader-Linux/releases/tag/v1.0.3</url>
       <description>

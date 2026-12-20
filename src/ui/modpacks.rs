@@ -616,7 +616,10 @@ fn build_local_modpacks(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
             while let Some(child) = list_box.first_child() {
                 list_box.remove(&child);
             }
-            let prev_file = selected_local.borrow().as_ref().map(|p| p.file_name.clone());
+            let prev_file = selected_local
+                .borrow()
+                .as_ref()
+                .map(|p| p.file_name.clone());
             let packs = state_ref.borrow().local_modpacks.clone();
             let mut reselect_idx: Option<i32> = None;
             for (i, p) in packs.iter().enumerate() {
@@ -670,7 +673,9 @@ fn build_local_modpacks(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
             };
             let new_name = name_entry.text().trim().to_string();
             if new_name.is_empty() {
-                state.borrow_mut().show_toast("Modpack name cannot be empty");
+                state
+                    .borrow_mut()
+                    .show_toast("Modpack name cannot be empty");
                 return;
             }
             let mods_vec: Vec<String> = checked_mods.borrow().iter().cloned().collect();
@@ -682,7 +687,12 @@ fn build_local_modpacks(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
             match save_local_modpack(&pp, &new_name, &mods_vec) {
                 Ok(path) => {
                     if new_name != old_pack.name {
-                        let _ = delete_local_modpack(&pp, &old_pack.file_name);
+                        if let Err(e) = delete_local_modpack(&pp, &old_pack.file_name) {
+                            state.borrow_mut().log(format!(
+                                "Warning: could not delete old modpack '{}': {e:#}",
+                                old_pack.file_name
+                            ));
+                        }
                     }
                     let fname = path
                         .file_name()
@@ -865,7 +875,10 @@ fn open_create_modpack_dialog(
 
     let footer_box = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     let count_label = gtk::Label::builder()
-        .label(format!("{} enabled mod(s) included", installed_enabled.len()))
+        .label(format!(
+            "{} enabled mod(s) included",
+            installed_enabled.len()
+        ))
         .xalign(0.0)
         .hexpand(true)
         .valign(gtk::Align::Center)
@@ -887,12 +900,16 @@ fn open_create_modpack_dialog(
     create_btn.connect_clicked(move |_| {
         let name = name_entry.text().trim().to_string();
         if name.is_empty() {
-            state_c.borrow_mut().show_toast("Modpack name cannot be empty");
+            state_c
+                .borrow_mut()
+                .show_toast("Modpack name cannot be empty");
             return;
         }
         let pp = state_c.borrow().discovery.prefix_user_path.clone();
         let Some(pp) = pp else {
-            state_c.borrow_mut().show_toast("Prefix path not configured");
+            state_c
+                .borrow_mut()
+                .show_toast("Prefix path not configured");
             return;
         };
         match save_local_modpack(&pp, &name, &installed_enabled) {

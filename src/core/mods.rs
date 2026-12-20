@@ -88,8 +88,19 @@ pub fn find_catalog_match<'a>(
     file_name: &str,
     display_name: &str,
 ) -> Option<&'a WorkshopMod> {
+    let fname_trimmed = file_name.trim();
+    let dname_trimmed = display_name.trim();
+    let canon_stem = Path::new(fname_trimmed)
+        .file_stem()
+        .and_then(|s| s.to_str());
+
     catalog.iter().find(|m| {
-        m.file_name.eq_ignore_ascii_case(file_name) || m.name.eq_ignore_ascii_case(display_name)
+        let m_fname = m.file_name.trim();
+        m_fname.eq_ignore_ascii_case(fname_trimmed)
+            || (!dname_trimmed.is_empty() && m.name.trim().eq_ignore_ascii_case(dname_trimmed))
+            || canon_stem
+                .zip(Path::new(m_fname).file_stem().and_then(|s| s.to_str()))
+                .is_some_and(|(a, b)| a.eq_ignore_ascii_case(b))
     })
 }
 
@@ -135,16 +146,8 @@ where
             .and_then(|n| n.to_str())
             .is_some_and(|n| n.ends_with(".disabled"));
         let display_name = config
-            .installed_mods
-            .get(&canon)
+            .find_mod_record(&canon)
             .map(|r| r.name.clone())
-            .or_else(|| {
-                config
-                    .installed_mods
-                    .values()
-                    .find(|r| r.file_name.eq_ignore_ascii_case(&canon))
-                    .map(|r| r.name.clone())
-            })
             .unwrap_or_else(|| {
                 Path::new(&canon)
                     .file_stem()
@@ -169,9 +172,7 @@ where
                         let enabled_path = dir.join(&canon);
                         if was_disabled && enabled_path.exists() && !disabled_path.exists() {
                             let _ = fs::rename(&enabled_path, &disabled_path);
-                            if let Some(record) = config.installed_mods.get_mut(&canon) {
-                                record.enabled = false;
-                            }
+                            config.set_mod_record_enabled(&canon, false);
                         }
                         report.repaired.push(item.name.clone());
                     }
@@ -250,30 +251,9 @@ pub fn scan_installed_mods(
         let broken_archive = file_is_zip_archive(&path);
 
         let canon_trimmed = canon.trim();
-        let record = config
-            .installed_mods
-            .get(&canon)
-            .or_else(|| {
-                config
-                    .installed_mods
-                    .values()
-                    .find(|r| r.file_name.trim().eq_ignore_ascii_case(canon_trimmed))
-            });
+        let record = config.find_mod_record(canon_trimmed);
 
-        let catalog_match = catalog.iter().find(|m| {
-            m.file_name.trim().eq_ignore_ascii_case(canon_trimmed)
-                || Path::new(m.file_name.trim())
-                    .file_stem()
-                    .and_then(|s| s.to_str())
-                    .map(|stem| {
-                        Path::new(canon_trimmed)
-                            .file_stem()
-                            .and_then(|cs| cs.to_str())
-                            .map(|cs| cs.eq_ignore_ascii_case(stem))
-                            .unwrap_or(false)
-                    })
-                    .unwrap_or(false)
-        });
+        let catalog_match = find_catalog_match(catalog, canon_trimmed, "");
 
         let display_name = record
             .map(|r| r.name.clone())
@@ -352,16 +332,14 @@ pub fn set_mod_enabled(
         })?;
     }
 
-    if let Some(rec) = config.installed_mods.get_mut(&canon) {
-        rec.enabled = enabled;
-    }
+    config.set_mod_record_enabled(&canon, enabled);
     Ok(target_path)
 }
 
 pub fn remove_mod(actual_path: &Path, config: &mut AppConfig) -> Result<()> {
     if let Some(raw_name) = actual_path.file_name().and_then(|n| n.to_str()) {
         if let Some(canon) = canonical_dll_name(raw_name) {
-            config.installed_mods.remove(&canon);
+            config.remove_mod_record(&canon);
         }
     }
     if actual_path.exists() {
@@ -424,9 +402,10 @@ fn install_workshop_mod_recursive(
 
     let mut installed_names = Vec::new();
     for dep in mod_item.dependencies() {
-        if let Some(dep_mod) = catalog.iter().find(|m| {
-            m.name.eq_ignore_ascii_case(&dep) || m.file_name.eq_ignore_ascii_case(&dep)
-        }) {
+        if let Some(dep_mod) = catalog
+            .iter()
+            .find(|m| m.name.eq_ignore_ascii_case(&dep) || m.file_name.eq_ignore_ascii_case(&dep))
+        {
             let mut sub = install_workshop_mod_recursive(
                 client,
                 dep_mod,
@@ -492,8 +471,7 @@ fn install_workshop_mod_recursive(
             let _ = fs::remove_file(disabled_path);
         }
         let dest = dir.join(&file_name);
-        fs::write(&dest, &bytes)
-            .with_context(|| format!("Failed to write {}", dest.display()))?;
+        fs::write(&dest, &bytes).with_context(|| format!("Failed to write {}", dest.display()))?;
         config.installed_mods.insert(
             file_name.clone(),
             InstalledModRecord {
@@ -527,11 +505,14 @@ pub fn install_local_mod(
     let is_archive = lower.ends_with(".zip") || file_is_zip_archive(source_path);
 
     if is_archive {
-        let bytes = fs::read(source_path)?;
+        let bytes = fs::read(source_path)
+            .with_context(|| format!("Failed to read {}", source_path.display()))?;
         let extracted = safe_extract_zip(&bytes, &dir)?;
+        let mut found_dlls = 0usize;
         for path in extracted {
             if let Some(name) = path.file_name().and_then(|n| n.to_str()) {
                 if name.to_ascii_lowercase().ends_with(".dll") {
+                    found_dlls += 1;
                     let disabled_path = dir.join(format!("{name}.disabled"));
                     if disabled_path.exists() {
                         let _ = fs::remove_file(disabled_path);
@@ -552,6 +533,9 @@ pub fn install_local_mod(
                     );
                 }
             }
+        }
+        if found_dlls == 0 {
+            bail!("Archive '{}' does not contain any .dll mods", file_name);
         }
         Ok(file_name)
     } else if lower.ends_with(".dll") {
@@ -687,7 +671,9 @@ where
     fs::create_dir_all(&mp_dir)?;
     fs::create_dir_all(&m_dir)?;
 
-    let is_zip = is_zip_archive(&bytes) || modpack.file_name.to_ascii_lowercase().ends_with(".zip");
+    let is_zip = is_zip_archive(&bytes)
+        || modpack.file_name.to_ascii_lowercase().ends_with(".zip")
+        || link_points_to_zip(&modpack.link);
 
     if is_zip {
         let pack_dir = mp_dir.join(sanitize_folder_name(&modpack.name));
@@ -720,6 +706,12 @@ where
                 }
             }
         }
+        if copied_dlls == 0 {
+            bail!(
+                "Modpack archive '{}' does not contain any .dll mods",
+                modpack.name
+            );
+        }
         on_progress(1.0, "Done");
         return Ok((copied_dlls, Vec::new()));
     }
@@ -728,8 +720,14 @@ where
     let raw = String::from_utf8_lossy(&bytes).into_owned();
     let target_name = format!("{}.txt", sanitize_folder_name(&modpack.name));
     let mod_files = parse_modpack_txt(&raw);
-    let (count, missing, actual_dlls) =
-        apply_mod_list_inner(client, &mod_files, prefix_user_path, config, catalog, on_progress)?;
+    let (count, missing, actual_dlls) = apply_mod_list_inner(
+        client,
+        &mod_files,
+        prefix_user_path,
+        config,
+        catalog,
+        on_progress,
+    )?;
 
     let mut saved_list = actual_dlls;
     for m in &missing {
@@ -752,8 +750,14 @@ pub fn apply_mod_list<F>(
 where
     F: FnMut(f64, &str),
 {
-    let (count, missing, _) =
-        apply_mod_list_inner(client, mod_files, prefix_user_path, config, catalog, on_progress)?;
+    let (count, missing, _) = apply_mod_list_inner(
+        client,
+        mod_files,
+        prefix_user_path,
+        config,
+        catalog,
+        on_progress,
+    )?;
     Ok((count, missing))
 }
 
@@ -801,13 +805,43 @@ where
 
         let disabled = m_dir.join(format!("{file_entry}.disabled"));
         let enabled = m_dir.join(file_entry);
-        if enabled.exists() {
+        let enabled_match = if enabled.exists() {
+            Some(enabled)
+        } else {
+            fs::read_dir(&m_dir).ok().and_then(|entries| {
+                entries.flatten().find_map(|e| {
+                    let fname = e.file_name();
+                    let s = fname.to_str()?;
+                    if s.eq_ignore_ascii_case(file_entry) {
+                        Some(e.path())
+                    } else {
+                        None
+                    }
+                })
+            })
+        };
+        if enabled_match.is_some() {
             installed_count += 1;
             actual_dlls.push(file_entry.clone());
             continue;
         }
-        if disabled.exists() {
-            let _ = set_mod_enabled(&disabled, true, config);
+        let disabled_match = if disabled.exists() {
+            Some(disabled)
+        } else {
+            fs::read_dir(&m_dir).ok().and_then(|entries| {
+                entries.flatten().find_map(|e| {
+                    let fname = e.file_name();
+                    let s = fname.to_str()?;
+                    if s.eq_ignore_ascii_case(&format!("{file_entry}.disabled")) {
+                        Some(e.path())
+                    } else {
+                        None
+                    }
+                })
+            })
+        };
+        if let Some(disabled_path) = disabled_match {
+            let _ = set_mod_enabled(&disabled_path, true, config);
             installed_count += 1;
             actual_dlls.push(file_entry.clone());
             continue;

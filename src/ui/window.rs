@@ -54,22 +54,17 @@ fn write_if_changed(path: &std::path::Path, bytes: &[u8]) -> bool {
 fn ensure_icon_registered() {
     gtk::Window::set_default_icon_name("io.github.qyzom.TldLinux");
 
-    if let Some(data_dir) = directories::BaseDirs::new().map(|b| b.data_local_dir().to_path_buf())
-    {
+    if let Some(data_dir) = directories::BaseDirs::new().map(|b| b.data_local_dir().to_path_buf()) {
         let svg_dir = data_dir.join("icons/hicolor/scalable/apps");
         let png_dir = data_dir.join("icons/hicolor/256x256/apps");
         let mut updated_icons = false;
         if std::fs::create_dir_all(&svg_dir).is_ok() {
-            updated_icons |= write_if_changed(
-                &svg_dir.join("io.github.qyzom.TldLinux.svg"),
-                APP_ICON_SVG,
-            );
+            updated_icons |=
+                write_if_changed(&svg_dir.join("io.github.qyzom.TldLinux.svg"), APP_ICON_SVG);
         }
         if std::fs::create_dir_all(&png_dir).is_ok() {
-            updated_icons |= write_if_changed(
-                &png_dir.join("io.github.qyzom.TldLinux.png"),
-                APP_ICON_PNG,
-            );
+            updated_icons |=
+                write_if_changed(&png_dir.join("io.github.qyzom.TldLinux.png"), APP_ICON_PNG);
         }
         if updated_icons {
             let _ = std::process::Command::new("gtk-update-icon-cache")
@@ -152,10 +147,7 @@ pub fn build_ui(app: &adw::Application) {
         row_box.set_margin_end(10);
 
         let icon = gtk::Image::from_icon_name(item.icon);
-        let label = gtk::Label::builder()
-            .label(item.title)
-            .xalign(0.0)
-            .build();
+        let label = gtk::Label::builder().label(item.title).xalign(0.0).build();
         row_box.append(&icon);
         row_box.append(&label);
 
@@ -257,14 +249,15 @@ pub fn build_ui(app: &adw::Application) {
         let hook: Rc<dyn Fn()> = Rc::new(move || {
             let (show_mp, has_game) = {
                 let st = state_ref.borrow();
-                (st.config.show_modpacks_tab, st.discovery.game_path.is_some())
+                (
+                    st.config.show_modpacks_tab,
+                    st.discovery.game_path.is_some(),
+                )
             };
             play_btn.set_sensitive(has_game);
             if let Some(ref mp_row) = modpacks_row {
                 mp_row.set_visible(show_mp);
-                if !show_mp
-                    && stack.visible_child_name().as_deref() == Some("modpacks")
-                {
+                if !show_mp && stack.visible_child_name().as_deref() == Some("modpacks") {
                     if let Some(first) = nav_list.row_at_index(0) {
                         nav_list.select_row(Some(&first));
                     }

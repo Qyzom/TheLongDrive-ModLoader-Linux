@@ -2,6 +2,19 @@
 
 All notable changes to **TLD-Linux** are documented in this file.
 
+## [1.0.4] - 2026-12-20
+
+### Fixed
+- Add rollback backup (`.Assets.bak`) when replacing `Mods/Assets` in `install_loader`, and always clean up `Mods/.tld_stage` on completion or failure.
+- Reject empty `.zip` archives without `.dll` files in `install_local_mod` and `install_modpack`, and detect archive-backed modpack links via `link_points_to_zip`.
+- Make `apply_mod_list_inner` file matching and `AppConfig` record helpers (`find_mod_record`, `set_mod_record_enabled`, `remove_mod_record`) case-insensitive.
+- Fix Steam fallback game detection (`TheLongDrive_Data`), empty mod name matching in Workshop, unnecessary UI refresh on failed mod toggle, silent error suppression on modpack rename, and `stop_tld_game` error handling on reload.
+
+### Documentation & Packaging
+- Unify repository URLs across `Cargo.toml`, `README.md`, `src/core/workshop.rs`, and `packaging/deb/build_deb.sh`.
+- Expand `README.md` with installation instructions for AppImage, DEB, RPM, and Arch Linux, and update `AGENTS.md`.
+- Add unit tests for case-insensitive config record helpers and empty `.zip` rejection.
+
 ## [1.0.3] - 2026-12-04
 
 ### Bug Fixes

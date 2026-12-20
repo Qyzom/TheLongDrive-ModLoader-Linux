@@ -77,7 +77,9 @@ fn test_parse_appmanifest_and_find_tld() {
     assert_eq!(found.0, lib2.join("steamapps/common/The Long Drive"));
     assert_eq!(
         found.1,
-        lib2.join("steamapps/compatdata/1017180/pfx/drive_c/users/steamuser/Documents/TheLongDrive")
+        lib2.join(
+            "steamapps/compatdata/1017180/pfx/drive_c/users/steamuser/Documents/TheLongDrive"
+        )
     );
 }
 
@@ -237,7 +239,10 @@ fn test_modlist_json_and_mod_lifecycle() {
         disabled_path.file_name().unwrap().to_str().unwrap(),
         "Turbo.dll.disabled"
     );
-    assert_eq!(canonical_dll_name("Turbo.dll.disabled").as_deref(), Some("Turbo.dll"));
+    assert_eq!(
+        canonical_dll_name("Turbo.dll.disabled").as_deref(),
+        Some("Turbo.dll")
+    );
 
     // Re-enable Turbo
     let enabled_path = set_mod_enabled(&disabled_path, true, &mut cfg).unwrap();
@@ -324,7 +329,9 @@ fn test_broken_archive_detection_and_reload_cleanup() {
     assert!(is_zip_archive(&zip_buf));
     assert!(file_is_zip_archive(&mods.join("M-ultiTool.dll")));
     assert!(!file_is_zip_archive(&mods.join("Normal.dll")));
-    assert!(link_points_to_zip("https://example.com/mod.zip?inline=false"));
+    assert!(link_points_to_zip(
+        "https://example.com/mod.zip?inline=false"
+    ));
     assert!(!link_points_to_zip("https://example.com/mod.dll"));
 
     let broken = list_broken_mods(&prefix);
@@ -338,7 +345,10 @@ fn test_broken_archive_detection_and_reload_cleanup() {
         .find(|m| m.file_name == "M-ultiTool.dll")
         .unwrap();
     assert!(multi.broken_archive);
-    let normal = scanned.iter().find(|m| m.file_name == "Normal.dll").unwrap();
+    let normal = scanned
+        .iter()
+        .find(|m| m.file_name == "Normal.dll")
+        .unwrap();
     assert!(!normal.broken_archive);
 
     let mut cfg = AppConfig::default();
@@ -456,4 +466,42 @@ fn test_check_mod_updates_flag_and_zip_disabled_cleanup() {
     cfg.check_mod_updates = false;
     let disabled_scan = scan_installed_mods(&prefix, &cfg, &catalog);
     assert!(!disabled_scan[0].update_available);
+}
+
+#[test]
+fn test_case_insensitive_config_record_and_empty_archive_rejection() {
+    let tmp = TempDir::new().unwrap();
+    let prefix = tmp.path().join("TheLongDrive");
+    let mods_dir = prefix.join("Mods");
+    fs::create_dir_all(&mods_dir).unwrap();
+
+    // Empty ZIP archive (no .dll) must be rejected
+    let empty_zip = tmp.path().join("Empty.zip");
+    {
+        let f = fs::File::create(&empty_zip).unwrap();
+        let mut zw = zip::ZipWriter::new(f);
+        let opts = zip::write::SimpleFileOptions::default();
+        zw.start_file("README.txt", opts).unwrap();
+        zw.write_all(b"hello").unwrap();
+        zw.finish().unwrap();
+    }
+    let mut cfg = AppConfig::default();
+    assert!(install_local_mod(&empty_zip, &prefix, &mut cfg).is_err());
+
+    // Case-insensitive record lookup and removal
+    cfg.installed_mods.insert(
+        "MyMod.dll".to_string(),
+        InstalledModRecord {
+            file_name: "MyMod.dll".to_string(),
+            name: "My Mod".to_string(),
+            version: "1.0".to_string(),
+            installed_at: String::new(),
+            enabled: true,
+        },
+    );
+    assert!(cfg.find_mod_record("mymod.dll").is_some());
+    cfg.set_mod_record_enabled("MYMOD.DLL", false);
+    assert!(!cfg.installed_mods.get("MyMod.dll").unwrap().enabled);
+    cfg.remove_mod_record("mymod.dll");
+    assert!(cfg.installed_mods.is_empty());
 }

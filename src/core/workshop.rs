@@ -66,7 +66,7 @@ pub fn build_http_client() -> Result<reqwest::blocking::Client> {
         .user_agent(concat!(
             "TLD-Linux/",
             env!("CARGO_PKG_VERSION"),
-            " (https://github.com/Qyzom/TLD-Linux)"
+            " (https://github.com/Qyzom/TheLongDrive-ModLoader-Linux)"
         ))
         .connect_timeout(std::time::Duration::from_secs(15))
         .timeout(std::time::Duration::from_secs(120))
@@ -74,8 +74,15 @@ pub fn build_http_client() -> Result<reqwest::blocking::Client> {
         .context("Failed to initialize HTTP client")
 }
 
-pub fn fetch_mods(client: &reqwest::blocking::Client, cache_dir: Option<&Path>) -> Result<Vec<WorkshopMod>> {
-    fetch_list(client, URL_MODLIST, cache_dir.map(|d| d.join("modlist_3.json")))
+pub fn fetch_mods(
+    client: &reqwest::blocking::Client,
+    cache_dir: Option<&Path>,
+) -> Result<Vec<WorkshopMod>> {
+    fetch_list(
+        client,
+        URL_MODLIST,
+        cache_dir.map(|d| d.join("modlist_3.json")),
+    )
 }
 
 pub fn fetch_modpacks(

@@ -92,4 +92,34 @@ impl AppConfig {
         let dir = Self::default_config_dir()?;
         self.save_to(&dir.join("config.json"))
     }
+
+    pub fn find_mod_record(&self, canonical_name: &str) -> Option<&InstalledModRecord> {
+        let target = canonical_name.trim();
+        self.installed_mods.get(target).or_else(|| {
+            self.installed_mods
+                .values()
+                .find(|r| r.file_name.trim().eq_ignore_ascii_case(target))
+        })
+    }
+
+    pub fn set_mod_record_enabled(&mut self, canonical_name: &str, enabled: bool) {
+        let target = canonical_name.trim();
+        if let Some(rec) = self.installed_mods.get_mut(target) {
+            rec.enabled = enabled;
+            return;
+        }
+        for rec in self.installed_mods.values_mut() {
+            if rec.file_name.trim().eq_ignore_ascii_case(target) {
+                rec.enabled = enabled;
+            }
+        }
+    }
+
+    pub fn remove_mod_record(&mut self, canonical_name: &str) {
+        let target = canonical_name.trim();
+        self.installed_mods.retain(|k, r| {
+            !k.trim().eq_ignore_ascii_case(target)
+                && !r.file_name.trim().eq_ignore_ascii_case(target)
+        });
+    }
 }

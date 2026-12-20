@@ -194,6 +194,7 @@ pub fn build_page(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
                     let path_sw = m.actual_path.clone();
                     let name_sw = m.display_name.clone();
                     switch.connect_state_set(move |_, active| {
+                        let mut is_dirty = false;
                         {
                             let mut st = state_sw.borrow_mut();
                             match set_mod_enabled(&path_sw, active, &mut st.config) {
@@ -201,6 +202,7 @@ pub fn build_page(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
                                     let verb = if active { "Enabled" } else { "Disabled" };
                                     st.log(format!("{verb} mod '{name_sw}'"));
                                     st.refresh_local_state();
+                                    is_dirty = true;
                                 }
                                 Err(e) => {
                                     st.log(format!("Failed to toggle '{name_sw}': {e:#}"));
@@ -208,10 +210,12 @@ pub fn build_page(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
                                 }
                             }
                         }
-                        let state_notify = Rc::clone(&state_sw);
-                        glib::idle_add_local_once(move || {
-                            AppState::notify_ui(&state_notify);
-                        });
+                        if is_dirty {
+                            let state_notify = Rc::clone(&state_sw);
+                            glib::idle_add_local_once(move || {
+                                AppState::notify_ui(&state_notify);
+                            });
+                        }
                         glib::Propagation::Proceed
                     });
                 }

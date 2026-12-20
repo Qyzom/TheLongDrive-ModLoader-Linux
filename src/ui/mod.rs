@@ -75,10 +75,7 @@ impl AppState {
             logs.push(format!(
                 "[{}] Steam detected ({}): {}",
                 chrono::Local::now().format("%H:%M:%S"),
-                discovery
-                    .steam_kind
-                    .map(|k| k.label())
-                    .unwrap_or("Unknown"),
+                discovery.steam_kind.map(|k| k.label()).unwrap_or("Unknown"),
                 steam.display()
             ));
         } else {
@@ -317,6 +314,15 @@ impl SmoothProgress {
 
     pub fn widget(&self) -> &gtk::ProgressBar {
         &self.bar
+    }
+
+    pub fn set_busy(&self, busy: bool) {
+        self.bar.set_visible(busy);
+        if busy {
+            self.start();
+        } else {
+            self.finish();
+        }
     }
 
     pub fn start(&self) {

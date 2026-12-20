@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-VERSION="${1:-1.0.3}"
+VERSION="${1:-1.0.4}"
 ARCH="${2:-amd64}"
 
 PKG_DIR="target/deb-pkg"
@@ -26,7 +26,7 @@ Section: games
 Priority: optional
 Architecture: ${ARCH}
 Depends: libgtk-4-1 (>= 4.12), libadwaita-1-0 (>= 1.5)
-Maintainer: Qyzom <https://github.com/Qyzom/TLD-Linux>
+Maintainer: Qyzom <https://github.com/Qyzom/TheLongDrive-ModLoader-Linux>
 Description: Native Linux GTK4/Libadwaita mod loader and workshop manager for The Long Drive
 EOF
 

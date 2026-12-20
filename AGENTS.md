@@ -6,7 +6,17 @@ Technical architecture memo and maintenance guide for **TLD-Linux**, a native Li
 
 ## Version Changelog
 
-- **v1.0.2 (Latest)**:
+- **v1.0.4 (Latest)**:
+  - **Loader Rollback & Archive Validation:** `install_loader` backs up `Mods/Assets` to `.Assets.bak` before swapping and always removes `Mods/.tld_stage`; empty `.zip` archives without `.dll` files are rejected in `install_local_mod` and `install_modpack`.
+  - **Case-Insensitive Matching & Steam Discovery:** Added case-insensitive `AppConfig` record helpers (`find_mod_record`, `set_mod_record_enabled`, `remove_mod_record`), case-insensitive `apply_mod_list_inner` file matching, and unified `is_valid_game_dir` / `resolve_prefix_user_path` helpers.
+  - **UI & Packaging Polish:** Fixed empty mod name matching in Workshop, unnecessary UI refresh on failed toggle, error logging on modpack rename, `stop_tld_game` error propagation on reload, and unified repository URLs across metadata and docs.
+
+- **v1.0.3**:
+  - **Atomic Loader Staging & Rollback:** `install_loader` downloads and extracts into `Mods/.tld_stage`, swaps `Mods/Assets` via a temporary `.Assets.bak` backup (restoring on failure), and cleans up staging files even on error.
+  - **Modpack & Config Safety:** Renamed local modpacks save the new file before deleting the old one; `AppConfig` provides case-insensitive record helpers (`find_mod_record`, `set_mod_record_enabled`, `remove_mod_record`); empty `.zip` archives without `.dll` files are rejected in `install_local_mod` and `install_modpack`.
+  - **UI & Process Control Polish:** Migrated `Reload Mods` confirmation to `adw::AlertDialog`, checked `kill` exit status in `stop_tld_game`, surfaced failed catalog lookups when applying modpacks, and handled `build_http_client()` fallback gracefully.
+
+- **v1.0.2**:
   - **Archive-Backed Mod Fix:** Mods whose catalog `FileName` is `.dll` but `Link` is a `.zip` (51 entries, including `M-ultiTool`) are now detected by ZIP magic/extension and extracted into `Mods/`; previously raw ZIP bytes were written as `.dll` and TLDLoader ignored them.
   - **Reload Mods Action:** Added **Settings → Mods → Reload Mods**, which repairs broken archive mods, prunes stale config records, and restarts the game (with confirmation) so TLDLoader rescans the `Mods` folder.
   - **Broken Mod Detection:** `scan_installed_mods` reports `broken_archive`, the Installed tab warns about such files, and the Workshop button becomes `Repair`.
@@ -154,7 +164,7 @@ TLD-Linux/
 4. **State Synchronization:** Mutations to `AppState` call `st.refresh_local_state()` (or `st.redetect()`) followed by `AppState::notify_ui(&state)`. UI pages track their own busy flags (`installing_mod`, `is_updating`, `is_applying`, `is_loader_busy`) so `notify_ui` does not re-enable action buttons mid-operation.
 5. **Runtime Icon & Desktop Registration (`src/ui/window.rs`):** `ensure_icon_registered()` installs the SVG/PNG icons into `~/.local/share/icons/hicolor/` and writes a user `.desktop` entry when `/usr/share/applications/io.github.qyzom.TldLinux.desktop` does not exist (skipped when `TLD_SCREENSHOT_DIR` is set).
 6. **Automated Screenshots:** Running the binary with `TLD_SCREENSHOT_DIR=images` captures `workshop.png`, `installed.png`, `modpacks.png`, and `settings.png` and exits cleanly.
-7. **Release Notes Coupling:** `.github/workflows/release.yml` extracts release highlights from `AGENTS.md` by matching `- **v<version>`. Keep the `## Version Changelog` format intact when bumping versions.
+7. **Release Notes Source:** `.github/workflows/release.yml` extracts release notes from `CHANGELOG.md` by matching `## [<version>]`. Keep `CHANGELOG.md` updated when bumping versions.
 8. **Verification Gate:** Before any commit or release, run:
    ```bash
    cargo clippy --all-targets -- -D warnings

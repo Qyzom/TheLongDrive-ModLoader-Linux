@@ -49,6 +49,17 @@ impl SteamDiscovery {
     }
 }
 
+pub fn is_valid_game_dir(path: &Path) -> bool {
+    path.join("TheLongDrive.exe").exists() || path.join("TheLongDrive_Data").exists()
+}
+
+pub fn resolve_prefix_user_path(steamapps_dir: &Path) -> PathBuf {
+    steamapps_dir
+        .join("compatdata")
+        .join(TLD_APP_ID)
+        .join("pfx/drive_c/users/steamuser/Documents/TheLongDrive")
+}
+
 pub fn candidate_steam_roots() -> Vec<(PathBuf, SteamInstallKind)> {
     let mut roots = Vec::new();
     let home = env::var_os("HOME").map(PathBuf::from);
@@ -159,13 +170,8 @@ pub fn find_tld_in_steam_root(steam_root: &Path) -> Option<(PathBuf, PathBuf, Op
                 let beta_key = parse_appmanifest_beta_key(&acf);
                 if let Some(installdir) = parse_appmanifest_installdir(&acf) {
                     let game_dir = steamapps.join("common").join(installdir);
-                    if game_dir.join("TheLongDrive.exe").exists()
-                        || game_dir.join("TheLongDrive_Data").exists()
-                    {
-                        let prefix_user = steamapps
-                            .join("compatdata")
-                            .join(TLD_APP_ID)
-                            .join("pfx/drive_c/users/steamuser/Documents/TheLongDrive");
+                    if is_valid_game_dir(&game_dir) {
+                        let prefix_user = resolve_prefix_user_path(&steamapps);
                         return Some((game_dir, prefix_user, beta_key));
                     }
                 }
@@ -174,11 +180,8 @@ pub fn find_tld_in_steam_root(steam_root: &Path) -> Option<(PathBuf, PathBuf, Op
 
         // Fallback: standard folder name even without manifest
         let fallback_game = steamapps.join("common/The Long Drive");
-        if fallback_game.join("TheLongDrive.exe").exists() {
-            let prefix_user = steamapps
-                .join("compatdata")
-                .join(TLD_APP_ID)
-                .join("pfx/drive_c/users/steamuser/Documents/TheLongDrive");
+        if is_valid_game_dir(&fallback_game) {
+            let prefix_user = resolve_prefix_user_path(&steamapps);
             return Some((fallback_game, prefix_user, None));
         }
     }

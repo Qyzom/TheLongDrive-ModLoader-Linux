@@ -1,8 +1,6 @@
 use crate::core::mods::reload_mods;
 use crate::core::patcher::{install_loader, uninstall_loader, LoaderStatus};
-use crate::core::steam::{
-    is_tld_running, launch_game, stop_tld_game, RECOMMENDED_LAUNCH_OPTIONS,
-};
+use crate::core::steam::{is_tld_running, launch_game, stop_tld_game, RECOMMENDED_LAUNCH_OPTIONS};
 use crate::ui::{spawn_bg_progress, AppState, BgMsg, SmoothProgress};
 use adw::prelude::*;
 use gtk::gio;
@@ -116,7 +114,9 @@ pub fn build_page(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
         .build();
     paths_group.set_header_suffix(Some(&auto_btn));
 
-    let steam_row = adw::ActionRow::builder().title("Steam Installation").build();
+    let steam_row = adw::ActionRow::builder()
+        .title("Steam Installation")
+        .build();
     steam_row.add_prefix(&gtk::Image::from_icon_name("drive-harddisk-symbolic"));
     let steam_pick = gtk::Button::from_icon_name("folder-open-symbolic");
     steam_pick.set_valign(gtk::Align::Center);
@@ -263,7 +263,9 @@ pub fn build_page(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
             }
 
             match &st.discovery.game_path {
-                Some(gp) => game_row.set_subtitle(&glib::markup_escape_text(&gp.display().to_string())),
+                Some(gp) => {
+                    game_row.set_subtitle(&glib::markup_escape_text(&gp.display().to_string()))
+                }
                 None => game_row.set_subtitle("Not found"),
             }
 
@@ -291,8 +293,9 @@ pub fn build_page(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
             )));
 
             let busy = is_loader_busy_hook.get();
-            let can_install =
-                st.discovery.game_path.is_some() && st.discovery.prefix_user_path.is_some() && !busy;
+            let can_install = st.discovery.game_path.is_some()
+                && st.discovery.prefix_user_path.is_some()
+                && !busy;
             install_btn.set_sensitive(can_install);
 
             match &st.loader_status {
@@ -340,9 +343,8 @@ pub fn build_page(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
                 Some(false) => launch_opts_row.set_subtitle(&glib::markup_escape_text(&format!(
                     "Not detected in Steam config — set: {RECOMMENDED_LAUNCH_OPTIONS}"
                 ))),
-                None => {
-                    launch_opts_row.set_subtitle(&glib::markup_escape_text(RECOMMENDED_LAUNCH_OPTIONS))
-                }
+                None => launch_opts_row
+                    .set_subtitle(&glib::markup_escape_text(RECOMMENDED_LAUNCH_OPTIONS)),
             }
 
             log_buffer.set_text(&st.logs.join("\n"));
@@ -367,7 +369,9 @@ pub fn build_page(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
                 )
             };
             let (Some(gp), Some(pp)) = (game_path, prefix_path) else {
-                state.borrow_mut().show_toast("Game or prefix path is missing");
+                state
+                    .borrow_mut()
+                    .show_toast("Game or prefix path is missing");
                 return;
             };
             is_busy_click.set(true);
@@ -480,7 +484,9 @@ pub fn build_page(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
                     )
                 };
                 let Some(pp) = pp else {
-                    state.borrow_mut().show_toast("Proton prefix path not found");
+                    state
+                        .borrow_mut()
+                        .show_toast("Proton prefix path not found");
                     return;
                 };
 
@@ -508,14 +514,17 @@ pub fn build_page(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
                             });
 
                         let restart_res = if restart {
-                            let _ = stop_tld_game();
-                            let deadline = std::time::Instant::now()
-                                + std::time::Duration::from_secs(20);
-                            while is_tld_running() && std::time::Instant::now() < deadline {
-                                std::thread::sleep(std::time::Duration::from_millis(200));
+                            if let Err(e) = stop_tld_game() {
+                                Err(format!("Could not stop running game: {e:#}"))
+                            } else {
+                                let deadline =
+                                    std::time::Instant::now() + std::time::Duration::from_secs(20);
+                                while is_tld_running() && std::time::Instant::now() < deadline {
+                                    std::thread::sleep(std::time::Duration::from_millis(200));
+                                }
+                                std::thread::sleep(std::time::Duration::from_millis(600));
+                                launch_game(kind).map_err(|e| format!("{e:#}"))
                             }
-                            std::thread::sleep(std::time::Duration::from_millis(600));
-                            launch_game(kind).map_err(|e| format!("{e:#}"))
                         } else {
                             Ok(())
                         };
@@ -578,8 +587,7 @@ pub fn build_page(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
                                     "Moved {moved_aside} unrecoverable mod file(s) aside. Start the game"
                                 )
                             } else if report.broken_found == 0 {
-                                "All mod files look valid. Start the game to load them"
-                                    .to_string()
+                                "All mod files look valid. Start the game to load them".to_string()
                             } else {
                                 "Reloaded mods. Start the game to load them".to_string()
                             };
@@ -682,9 +690,14 @@ pub fn build_page(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
     wire_folder_picker(&steam_pick, "Select Steam Root", state, |cfg, p| {
         cfg.steam_path = Some(p);
     });
-    wire_folder_picker(&game_pick, "Select The Long Drive Folder", state, |cfg, p| {
-        cfg.game_path = Some(p);
-    });
+    wire_folder_picker(
+        &game_pick,
+        "Select The Long Drive Folder",
+        state,
+        |cfg, p| {
+            cfg.game_path = Some(p);
+        },
+    );
     wire_folder_picker(
         &prefix_pick,
         "Select Proton Documents/TheLongDrive Folder",

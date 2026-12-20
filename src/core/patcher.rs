@@ -124,10 +124,12 @@ pub fn safe_extract_zip(bytes: &[u8], dest: &Path) -> Result<Vec<PathBuf>> {
         let Some(rel_path) = file.enclosed_name().map(|p| p.to_path_buf()) else {
             bail!("Unsafe path in ZIP archive: {}", file.name());
         };
-        if rel_path
-            .components()
-            .any(|c| matches!(c, Component::ParentDir | Component::RootDir | Component::Prefix(_)))
-        {
+        if rel_path.components().any(|c| {
+            matches!(
+                c,
+                Component::ParentDir | Component::RootDir | Component::Prefix(_)
+            )
+        }) {
             bail!("Unsafe path component in ZIP archive: {}", file.name());
         }
 
@@ -203,7 +205,11 @@ where
         download_to_file(client, URL_HARMONY_DLL, &stage_dir.join("0Harmony.dll"))?;
 
         on_progress("Downloading Mono.Cecil.dll...");
-        download_to_file(client, URL_MONO_CECIL_DLL, &stage_dir.join("Mono.Cecil.dll"))?;
+        download_to_file(
+            client,
+            URL_MONO_CECIL_DLL,
+            &stage_dir.join("Mono.Cecil.dll"),
+        )?;
 
         on_progress("Downloading and extracting TLDPatcher.zip...");
         let patcher_bytes = download_bytes(client, URL_TLD_PATCHER_ZIP)?;
@@ -218,29 +224,47 @@ where
         return Err(err);
     }
 
-    for dll in ["TLDLoader.dll", "0Harmony.dll", "Mono.Cecil.dll"] {
-        fs::copy(stage_dir.join(dll), managed.join(dll))?;
-    }
-    if assets_dir.exists() {
-        fs::remove_dir_all(&assets_dir)?;
-    }
-    fs::rename(stage_dir.join("Assets"), &assets_dir)?;
+    let install_result = (|| -> Result<()> {
+        for dll in ["TLDLoader.dll", "0Harmony.dll", "Mono.Cecil.dll"] {
+            fs::copy(stage_dir.join(dll), managed.join(dll))?;
+        }
+        let assets_backup = mods_dir.join(".Assets.bak");
+        if assets_backup.exists() {
+            let _ = fs::remove_dir_all(&assets_backup);
+        }
+        let had_assets = assets_dir.exists();
+        if had_assets {
+            fs::rename(&assets_dir, &assets_backup)?;
+        }
+        if let Err(e) = fs::rename(stage_dir.join("Assets"), &assets_dir) {
+            if had_assets && assets_backup.exists() {
+                let _ = fs::rename(&assets_backup, &assets_dir);
+            }
+            return Err(e.into());
+        }
+        if assets_backup.exists() {
+            let _ = fs::remove_dir_all(&assets_backup);
+        }
+
+        on_progress("Writing Doorstop bootstrapper files...");
+        fs::write(managed.join("TLDLoaderBootstrap.dll"), EMBED_BOOTSTRAP_DLL)?;
+        fs::write(game_path.join("doorstop_config.ini"), EMBED_DOORSTOP_INI)?;
+        fs::write(game_path.join("winhttp.dll"), EMBED_WINHTTP_DLL)?;
+
+        let meta = PatcherMeta {
+            game_version: detect_game_version(game_path).unwrap_or_default(),
+            installed_at: chrono::Utc::now().to_rfc3339(),
+        };
+        let meta_path = mods_dir.join("patcher.tldlinux.json");
+        let meta_json = serde_json::to_string_pretty(&meta)?;
+        let tmp_path = mods_dir.join("patcher.tldlinux.json.tmp");
+        fs::write(&tmp_path, &meta_json)?;
+        fs::rename(&tmp_path, &meta_path)?;
+        Ok(())
+    })();
+
     let _ = fs::remove_dir_all(&stage_dir);
-
-    on_progress("Writing Doorstop bootstrapper files...");
-    fs::write(managed.join("TLDLoaderBootstrap.dll"), EMBED_BOOTSTRAP_DLL)?;
-    fs::write(game_path.join("doorstop_config.ini"), EMBED_DOORSTOP_INI)?;
-    fs::write(game_path.join("winhttp.dll"), EMBED_WINHTTP_DLL)?;
-
-    let meta = PatcherMeta {
-        game_version: detect_game_version(game_path).unwrap_or_default(),
-        installed_at: chrono::Utc::now().to_rfc3339(),
-    };
-    let meta_path = mods_dir.join("patcher.tldlinux.json");
-    let meta_json = serde_json::to_string_pretty(&meta)?;
-    let tmp_path = mods_dir.join("patcher.tldlinux.json.tmp");
-    fs::write(&tmp_path, &meta_json)?;
-    fs::rename(&tmp_path, &meta_path)?;
+    install_result?;
 
     on_progress("TLDLoader installation complete.");
     Ok(())
@@ -273,10 +297,13 @@ pub fn uninstall_loader(
 }
 
 pub fn rewrite_to_pages_mirror(url: &str) -> Option<String> {
-    const RAW_PREFIX: &str = "https://gitlab.com/KolbenLP/WorkshopTLDMods/-/raw/WorkshopDatabase8.6/";
+    const RAW_PREFIX: &str =
+        "https://gitlab.com/KolbenLP/WorkshopTLDMods/-/raw/WorkshopDatabase8.6/";
     let rest = url.strip_prefix(RAW_PREFIX)?;
     let clean = rest.split('?').next().unwrap_or(rest);
-    Some(format!("https://kolbenlp.gitlab.io/WorkshopTLDMods/{clean}"))
+    Some(format!(
+        "https://kolbenlp.gitlab.io/WorkshopTLDMods/{clean}"
+    ))
 }
 
 pub fn download_bytes_with_progress<F>(
@@ -319,9 +346,7 @@ where
             bail!("Remote file exceeds maximum download size ({t} bytes)");
         }
     }
-    let cap = total
-        .map(|t| (t as usize).min(1024 * 1024))
-        .unwrap_or(0);
+    let cap = total.map(|t| (t as usize).min(1024 * 1024)).unwrap_or(0);
     let mut buf = Vec::with_capacity(cap);
     let mut chunk = [0u8; 32 * 1024];
     let mut downloaded = 0u64;

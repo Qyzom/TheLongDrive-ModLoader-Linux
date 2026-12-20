@@ -29,9 +29,7 @@ pub fn build_page(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
         .build();
 
     let category_model = gtk::StringList::new(&["All"]);
-    let category_dropdown = gtk::DropDown::builder()
-        .model(&category_model)
-        .build();
+    let category_dropdown = gtk::DropDown::builder().model(&category_model).build();
 
     let list_box = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::Single)
@@ -109,11 +107,26 @@ pub fn build_page(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
     let meta_group = adw::PreferencesGroup::new();
     meta_group.set_hexpand(true);
     meta_group.set_halign(gtk::Align::Fill);
-    let author_row = adw::ActionRow::builder().title("Author").subtitle_lines(1).build();
-    let version_row = adw::ActionRow::builder().title("Version").subtitle_lines(1).build();
-    let category_row = adw::ActionRow::builder().title("Category").subtitle_lines(1).build();
-    let date_row = adw::ActionRow::builder().title("Updated").subtitle_lines(1).build();
-    let dep_row = adw::ActionRow::builder().title("Dependencies").subtitle_lines(1).build();
+    let author_row = adw::ActionRow::builder()
+        .title("Author")
+        .subtitle_lines(1)
+        .build();
+    let version_row = adw::ActionRow::builder()
+        .title("Version")
+        .subtitle_lines(1)
+        .build();
+    let category_row = adw::ActionRow::builder()
+        .title("Category")
+        .subtitle_lines(1)
+        .build();
+    let date_row = adw::ActionRow::builder()
+        .title("Updated")
+        .subtitle_lines(1)
+        .build();
+    let dep_row = adw::ActionRow::builder()
+        .title("Dependencies")
+        .subtitle_lines(1)
+        .build();
     dep_row.set_visible(false);
 
     meta_group.add(&author_row);
@@ -144,9 +157,7 @@ pub fn build_page(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
     desc_group.add(&desc_card);
 
     // Changelog card
-    let changelog_group = adw::PreferencesGroup::builder()
-        .title("Changelog")
-        .build();
+    let changelog_group = adw::PreferencesGroup::builder().title("Changelog").build();
     let changelog_label = gtk::Label::builder()
         .xalign(0.0)
         .wrap(true)
@@ -260,7 +271,7 @@ pub fn build_page(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
             let any_installing = installing_mod.borrow().is_some();
             let installed = st.installed_mods.iter().find(|im| {
                 im.file_name.eq_ignore_ascii_case(&m.file_name)
-                    || im.display_name.eq_ignore_ascii_case(&m.name)
+                    || (!m.name.trim().is_empty() && im.display_name.eq_ignore_ascii_case(&m.name))
             });
 
             match installed {
@@ -374,7 +385,8 @@ pub fn build_page(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
                 }
                 let is_installed = st.installed_mods.iter().any(|im| {
                     im.file_name.eq_ignore_ascii_case(&m.file_name)
-                        || im.display_name.eq_ignore_ascii_case(&m.name)
+                        || (!m.name.trim().is_empty()
+                            && im.display_name.eq_ignore_ascii_case(&m.name))
                 });
                 let subtitle = if is_installed {
                     format!("{}  •  v{}  •  Installed", m.author, m.version)
@@ -462,62 +474,64 @@ pub fn build_page(state: &Rc<RefCell<AppState>>) -> gtk::Widget {
     {
         let state = Rc::clone(state);
         let selected_mod = Rc::clone(&selected_mod);
-            let install_btn_ref = install_btn.clone();
-            let prog_ref = progress.clone();
-            let installing_ref = Rc::clone(&installing_mod);
-            install_btn.connect_clicked(move |_| {
-                let Some(m) = selected_mod.borrow().clone() else {
-                    return;
-                };
-                let (prefix, client, mut cfg, catalog) = {
-                    let st = state.borrow();
-                    (
-                        st.discovery.prefix_user_path.clone(),
-                        st.http.clone(),
-                        st.config.clone(),
-                        st.workshop_mods.clone(),
-                    )
-                };
-                let Some(pp) = prefix else {
-                    state.borrow_mut().show_toast("Proton prefix path not found");
-                    return;
-                };
-
-                *installing_ref.borrow_mut() = Some(m.name.clone());
-                install_btn_ref.set_sensitive(false);
-                prog_ref.start();
+        let install_btn_ref = install_btn.clone();
+        let prog_ref = progress.clone();
+        let installing_ref = Rc::clone(&installing_mod);
+        install_btn.connect_clicked(move |_| {
+            let Some(m) = selected_mod.borrow().clone() else {
+                return;
+            };
+            let (prefix, client, mut cfg, catalog) = {
+                let st = state.borrow();
+                (
+                    st.discovery.prefix_user_path.clone(),
+                    st.http.clone(),
+                    st.config.clone(),
+                    st.workshop_mods.clone(),
+                )
+            };
+            let Some(pp) = prefix else {
                 state
                     .borrow_mut()
-                    .log(format!("Installing mod '{}'...", m.name));
+                    .show_toast("Proton prefix path not found");
+                return;
+            };
 
-                let state_done = Rc::clone(&state);
-                let btn_done = install_btn_ref.clone();
-                let prog_step = prog_ref.clone();
-                let prog_done = prog_ref.clone();
-                let installing_done = Rc::clone(&installing_ref);
-                let mod_name = m.name.clone();
+            *installing_ref.borrow_mut() = Some(m.name.clone());
+            install_btn_ref.set_sensitive(false);
+            prog_ref.start();
+            state
+                .borrow_mut()
+                .log(format!("Installing mod '{}'...", m.name));
 
-                spawn_bg_progress(
-                    move |tx| {
-                        let res = install_workshop_mod_with_progress(
-                            &client,
-                            &m,
-                            &pp,
-                            &mut cfg,
-                            &catalog,
-                            |frac| {
-                                let _ = tx.send(BgMsg::Progress(frac, String::new()));
-                            },
-                        );
-                        (res, cfg)
-                    },
-                    move |frac, _| {
-                        prog_step.set_target(frac);
-                    },
-                    move |(res, new_cfg)| {
-                        *installing_done.borrow_mut() = None;
-                        btn_done.set_sensitive(true);
-                        prog_done.finish();
+            let state_done = Rc::clone(&state);
+            let btn_done = install_btn_ref.clone();
+            let prog_step = prog_ref.clone();
+            let prog_done = prog_ref.clone();
+            let installing_done = Rc::clone(&installing_ref);
+            let mod_name = m.name.clone();
+
+            spawn_bg_progress(
+                move |tx| {
+                    let res = install_workshop_mod_with_progress(
+                        &client,
+                        &m,
+                        &pp,
+                        &mut cfg,
+                        &catalog,
+                        |frac| {
+                            let _ = tx.send(BgMsg::Progress(frac, String::new()));
+                        },
+                    );
+                    (res, cfg)
+                },
+                move |frac, _| {
+                    prog_step.set_target(frac);
+                },
+                move |(res, new_cfg)| {
+                    *installing_done.borrow_mut() = None;
+                    btn_done.set_sensitive(true);
+                    prog_done.finish();
                     {
                         let mut st = state_done.borrow_mut();
                         match res {
